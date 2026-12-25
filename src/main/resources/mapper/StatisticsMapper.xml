@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.secondhand.mapper.StatisticsMapper">
+    <!--
+        查询平台汇总数据和今日数据
+        已支付订单统一定义为：pay_time不为空，并且状态为待发货、待收货或已完成
+    -->
+    <select id="selectSummary"
+            resultType="com.example.secondhand.dto.response.StatisticsDashboardResponse">
+        SELECT
+        -- 平台累计总用户（未逻辑删除）
+        (SELECT COUNT(*) FROM sys_user WHERE del_flag = 0) AS user_total,
+        -- 平台所有商品总数（未删）
+        (SELECT COUNT(*) FROM goods WHERE del_flag = 0) AS goods_total,
+        -- 上架中的商品总数：未删除 + status=0（在售）
+        (SELECT COUNT(*) FROM goods WHERE del_flag = 0 AND status = 0) AS on_sale_goods_total,
+        -- 全部订单总数量（包含未支付订单）
+        (SELECT COUNT(*) FROM orders) AS order_total,
+        -- 已支付订单总数：pay_time非空，状态1,2,3
+        (SELECT COUNT(*) FROM orders WHERE pay_time IS NOT NULL AND status IN (1,2,3)) AS paid_order_total,
+        -- 已支付订单总金额；COALESCE：如果SUM结果是NULL，返回0.00，避免null赋值给Double报错
+        (SELECT COALESCE(SUM(price), 0.00) FROM orders WHERE pay_time IS NOT NULL AND status IN (1,2,3)) AS paid_amount,
+
+        -- 今日新增用户：创建时间 >=今天零点，小于明日零点
+        (SELECT COUNT(*) FROM sys_user WHERE del_flag = 0
+            AND create_time &gt;= #{todayStart}
+            AND create_time &lt; #{tomorrowStart}) AS today_new_user_total,
+        -- 今日新增商品
+        (SELECT COUNT(*) FROM goods WHERE del_flag = 0
+            AND create_time &gt;= #{todayStart}
+            AND create_time &lt; #{tomorrowStart}) AS today_new_goods_total,
+        -- 今日支付订单数（按支付时间统计）
+        (SELECT COUNT(*) FROM orders WHERE pay_time IS NOT NULL AND status IN (1,2,3)
+            AND pay_time &gt;= #{todayStart}
+            AND pay_time &lt; #{tomorrowStart}) AS today_paid_order_total,
+        -- 今日支付总金额
+        (SELECT COALESCE(SUM(price), 0.00) FROM orders WHERE pay_time IS NOT NULL AND status IN (1,2,3)
+            AND pay_time &gt;= #{todayStart}
+            AND pay_time &lt; #{tomorrowStart}) AS today_paid_amount
+    </select>
+
+    <!-- 查询指定时间范围内每日新增普通用户数量 -->
+    <select id="selectUserTrend"
+            resultType="com.example.secondhand.dto.response.StatisticsTrendPointResponse">
+        SELECT
+            DATE(create_time) AS statistic_date,
+            COUNT(*) AS new_user_count
+        FROM sys_user
+        WHERE del_flag = 0
+            AND create_time &gt;= #{startTime}
+            AND create_time &lt; #{endTime}
+        GROUP BY DATE(create_time)
+        ORDER BY statistic_date ASC
+    </select>
+
+    <!-- 查询指定时间范围内每日新增商品数量 -->
+    <select id="selectGoodsTrend"
+            resultType="com.example.secondhand.dto.response.StatisticsTrendPointResponse">
+        SELECT
+            DATE(create_time) AS statistic_date,
+            COUNT(*) AS new_goods_count
+        FROM goods
+        WHERE del_flag = 0
+            AND create_time &gt;= #{startTime}
+            AND create_time &lt; #{endTime}
+        GROUP BY DATE(create_time)
+        ORDER BY statistic_date ASC
+    </select>
+
+    <!-- 查询指定时间范围内每日支付订单数量和支付金额 -->
+    <select id="selectPaidOrderTrend"
+            resultType="com.example.secondhand.dto.response.StatisticsTrendPointResponse">
+        SELECT
+            DATE(pay_time) AS statistic_date,
+            COUNT(*) AS paid_order_count,
+            COALESCE(SUM(price), 0.00) AS paid_amount
+        FROM orders
+        WHERE pay_time IS NOT NULL
+            AND status IN (1, 2, 3)
+            AND pay_time &gt;= #{startTime}
+            AND pay_time &lt; #{endTime}
+        GROUP BY DATE(pay_time)
+        ORDER BY statistic_date ASC
+    </select>
+
+    <!--
+        查询商品分类分布
+        如果商品对应的分类不存在或已被逻辑删除，统一归入“未知分类”。
+    -->
+    <select id="selectCategoryDistribution"
+            resultType="com.example.secondhand.dto.response.StatisticsNameValueResponse">
+        SELECT
+            COALESCE(t.name, '未知分类') AS name,
+            COUNT(*) AS `value`
+        FROM goods g
+        LEFT JOIN `type` t
+                on t.id = g.type_id
+                AND t.del_flag = 0
+        WHERE g.del_flag = 0
+        GROUP BY COALESCE(t.name, '未知分类')
+        ORDER BY `value` DESC, name ASC
+    </select>
+
+    <!-- 查询所有订单状态的数量分布 -->
+    <select id="selectOrderStatusDistribution"
+            resultType="com.example.secondhand.dto.response.StatisticsOrderStatusCountResponse">
+        SELECT
+            status,
+            COUNT(*) AS `value`
+        FROM orders
+        GROUP BY status
+        ORDER BY status ASC
+    </select>
+
+</mapper>

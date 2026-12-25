@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.secondhand.mapper.ChatMapper">
+
+    <!--
+        判断两个用户之间是否已经存在聊天记录
+        只要任意方向存在一条消息，就认为会话已经建立
+    -->
+    <select id="existsConversation" resultType="int">
+        SELECT CASE WHEN EXISTS (
+            SELECT 1
+            FROM chat
+            WHERE (
+                sender_id = #{userId}
+                AND receiver_id = #{peerId}
+            )
+            OR (
+                sender_id = #{peerId}
+                AND receiver_id = #{userId}
+            )
+        )  THEN 1 ELSE 0 END
+    </select>
+
+    <!--
+        查询当前用户参与过的会话
+        每个对方用户只返回最后一条消息
+    -->
+    <select id="selectSessionList"
+            resultType="com.example.secondhand.dto.response.ChatSessionResponse">
+        SELECT
+            latest.peer_id AS peer_id,
+            u.nickname AS peer_nickname,
+            u.avatar AS peer_avatar,
+            c.id AS last_message_id,
+            c.content AS last_message,
+            c.msg_type AS last_message_type,
+            c.create_time AS last_message_time,
+
+            -- 统计当前会话里，对方发给我、并且未读的消息总数
+            (
+                SELECT COUNT(*)
+                FROM chat unread_chat
+                WHERE unread_chat.receiver_id = #{userId}
+                  AND unread_chat.sender_id = latest.peer_id
+                  AND unread_chat.is_read = 0
+            ) AS unread_count
+        FROM (
+            SELECT
+                -- 如果消息发送人是我，那么聊天对手就是接收人；否则聊天对手就是发送人
+                CASE
+                    WHEN sender_id = #{userId} THEN receiver_id
+                    ELSE sender_id
+                END AS peer_id,
+                MAX(id) AS max_message_id  -- 消息表 id 自增，id 越大消息越新；每组取出最大 id，也就是这个会话最新消息主键
+            FROM chat
+            -- 筛选出所有包含当前用户的聊天记录（我发出去的、别人发给我的消息）
+            WHERE sender_id = #{userId}
+                OR receiver_id = #{userId}
+            -- 按照聊天对手分组
+            GROUP BY
+                CASE
+                    WHEN sender_id = #{userId} THEN receiver_id
+                    ELSE sender_id
+                END
+        ) latest
+        INNER JOIN chat c
+                ON c.id = latest.max_message_id
+        LEFT JOIN sys_user u
+                ON u.id = latest.peer_id
+        ORDER BY c.id DESC
+    </select>
+
+    <!--
+        查询两个用户之间的历史消息
+        通过两个组合索引分别支持两个方向的查询
+    -->
+    <select id="selectHistory"
+            resultType="com.example.secondhand.entity.Chat">
+        SELECT
+            id,
+            sender_id,
+            receiver_id,
+            goods_id,
+            content,
+            msg_type,
+            is_read,
+            create_time
+        FROM chat
+        WHERE (
+            sender_id = #{userId}
+            AND receiver_id = #{peerId}
+        )
+        OR (
+            sender_id = #{peerId}
+            AND receiver_id = #{userId}
+        )
+        <if test="beforeId != null">
+            AND id &lt; #{beforeId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{size}
+    </select>
+
+    <!--
+        只更新对方发给当前用户的未读消息
+    -->
+    <update id="markRead">
+        UPDATE chat
+        SET is_read = 1
+        WHERE receiver_id = #{userId}
+          AND sender_id = #{peerId}
+          AND is_read = 0
+    </update>
+
+    <!--
+        查询当前用户全部未读消息数量
+    -->
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(*)
+        FROM chat
+        WHERE receiver_id = #{userId}
+          AND is_read = 0
+    </select>
+</mapper>

@@ -1,0 +1,18 @@
+# 构建产物
+target/
+web/dist/
+web/node_modules/
+
+# IDE 与本地工具
+.idea/
+*.iml
+.vscode/
+.workbuddy/
+
+# 运行时上传的文件
+files/
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db

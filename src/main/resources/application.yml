@@ -1,0 +1,48 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: secondhand
+
+  # ---------- MySQL 连接 ----------
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/secondhand?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+
+  # ---------- 文件上传限制 ----------
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+  # ---------- Redis 连接 ----------
+  data:
+    redis:
+      password: ""
+      host: localhost
+      database: 0
+      timeout: 5000ms
+      port: 6379
+
+# ---------- MyBatis-Plus ----------
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true      # 下划线字段自动映射驼峰
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl   # 控制台打印 SQL（开发期用）
+  global-config:
+    db-config:
+      id-type: auto
+  mapper-locations: classpath*:/mapper/**/*.xml
+
+# ---------- jwt配置 ----------
+jwt:
+  secret: ${JWT_SECRET:dev-only-change-me}
+  access-expire-minutes: 120
+  refresh-expire-days: 7
+
+upload:
+  path: D:/IDEA_File/secondhand/files/
+  base-url: /files/
